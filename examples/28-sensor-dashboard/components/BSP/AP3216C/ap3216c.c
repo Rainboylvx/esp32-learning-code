@@ -18,12 +18,13 @@ void light_reset(void)
     vTaskDelay(pdMS_TO_TICKS(120)); /* 首次转换完成后才能读 */
 }
 
-bool light_read(light_sample_t *out)
+esp_err_t light_read(light_sample_t *out)
 {
     uint8_t b[6];
 
-    if (i2c_master_transmit_receive(s_dev, (uint8_t[]){0x0a}, 1, b, 6, 50) != 6) {
-        return false;
+    esp_err_t err = i2c_master_transmit_receive(s_dev, (uint8_t[]){0x0a}, 1, b, 6, 50);
+    if (err != ESP_OK) {
+        return err;
     }
     *out = (light_sample_t){
         .ir = ((uint16_t)b[1] << 2) | (b[0] & 3),
@@ -33,5 +34,5 @@ bool light_read(light_sample_t *out)
         .ir_valid = !(b[0] & 0x80),
         .ps_valid = !(b[4] & 0x40),
     };
-    return true;
+    return ESP_OK;
 }

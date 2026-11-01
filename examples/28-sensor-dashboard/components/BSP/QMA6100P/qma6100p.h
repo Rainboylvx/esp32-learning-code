@@ -1,8 +1,8 @@
 /*
  * QMA6100P BSP 接口：三轴加速度，单位 g。
  *
- * 返回 false 表示这次读数没拿到（器件掉线），上层据此把该路标成不可用；
- * 硬件本身不上报错误码，所以不借用 esp_err_t。
+ * 返回 ESP_OK 表示 6 个字节都读到了，其他为 I2C 驱动错误码；
+ * 上层据此把该路标成不可用，并保留失败原因。
  */
 #pragma once
 #include "bus.h"
@@ -13,4 +13,4 @@ typedef struct {
 
 void motion_open(i2c_master_bus_handle_t bus);
 void motion_reset(void);
-bool motion_read(acceleration_t *out);
+esp_err_t motion_read(acceleration_t *out);

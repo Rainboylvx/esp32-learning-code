@@ -13,7 +13,7 @@ void chip_temp_init(void)
     temperature_sensor_enable(s_sensor);
 }
 
-bool chip_temp_read(float *celsius)
+esp_err_t chip_temp_read(float *celsius)
 {
-    return temperature_sensor_get_celsius(s_sensor, celsius) == ESP_OK;
+    return temperature_sensor_get_celsius(s_sensor, celsius);
 }

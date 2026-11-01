@@ -10,8 +10,16 @@ static bool s_armed;
 
 void key_init(void)
 {
-    gpio_config(&(gpio_config_t){.pin_bit_mask = 1ULL << BOOT_KEY_GPIO,
-        .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE});
+    const gpio_config_t config = {
+        .pin_bit_mask = 1ULL << BOOT_KEY_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        // 原理图未画外部上拉；内部上拉让松开时的 GPIO0 稳定为高电平。
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        // 由任务每 10 ms 轮询，不用边沿中断。
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&config);
     s_raw = s_stable = 1;
     s_changed_at = 0;
     // 上电按住 BOOT 时不视为新按下，松开稳定后才允许产生事件。

@@ -46,10 +46,14 @@ void oled_reset(void)
 {
 #ifndef CONFIG_LESSON_OLED_SIMPLE
     // 教材 16 针 OLED：D/C 拉低选地址 0x3c；D2 与 D1 相连时不得驱动 GPIO6。
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << CONFIG_LESSON_OLED_DC,
         .mode = GPIO_MODE_OUTPUT,
-    });
+        .pull_up_en = GPIO_PULLUP_DISABLE,   // 外部电路已定型，不用内部上下拉
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,      // 输出脚不用中断
+    };
+    gpio_config(&config);
     gpio_set_level(CONFIG_LESSON_OLED_DC, 0);
     gpio_set_direction(CONFIG_LESSON_OLED_D2, GPIO_MODE_INPUT);
     exio_output(0x20, 0);

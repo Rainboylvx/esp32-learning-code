@@ -22,11 +22,14 @@ void app_main(void)
     bus_init(0, CONFIG_LESSON_I2C_SDA, CONFIG_LESSON_I2C_SCL, &bus);
     eeprom_open(bus);
 
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << CONFIG_LESSON_KEY,
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
-    });
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,   // 主循环轮询，不用中断
+    };
+    gpio_config(&config);
 
     const char message[] = "EEPROM-PERSIST"; // 含结尾 0，共 15 字节，从地址 6 开始跨三页。
     char data[sizeof(message)];

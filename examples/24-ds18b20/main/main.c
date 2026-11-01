@@ -13,10 +13,11 @@ void app_main(void)
 
     while (1) {
         float temperature;
-        if (ds_read(&temperature)) {
+        esp_err_t err = ds_read(&temperature);
+        if (err == ESP_OK) {
             ESP_LOGI("ds18b20", "temperature=%.4f C", temperature);
         } else {
-            ESP_LOGW("ds18b20", "read failed");
+            ESP_LOGW("ds18b20", "read failed: %s", esp_err_to_name(err));
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }

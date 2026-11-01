@@ -14,6 +14,7 @@
 
 #include "ap3216c.h"
 #include "esp_log.h"
+#include "esp_err.h"
 #include "esp_timer.h"
 #include "exio.h"
 #include "freertos/FreeRTOS.h"
@@ -31,7 +32,7 @@ typedef struct {
     sensor_id_t id;
     int64_t sampled_us;
     float x, y, z;
-    bool ok;
+    esp_err_t error; /* ESP_OK 表示这一帧有效，其余为采集失败的原因 */
 } sample_event_t;
 
 static QueueHandle_t s_samples;
@@ -56,20 +57,20 @@ static void sample_task(void *arg)
         }
         if (id == LIGHT) {
             light_sample_t v;
-            e.ok = light_read(&v) && v.ps_valid;
+            e.error = light_read(&v);
             e.x = v.als;
             e.y = v.ps;
             e.z = v.ps_valid;
         } else if (id == MOTION) {
             acceleration_t v;
-            e.ok = motion_read(&v);
+            e.error = motion_read(&v);
             e.x = v.x;
             e.y = v.y;
             e.z = v.z;
         } else {
-            e.ok = chip_temp_read(&e.x);
+            e.error = chip_temp_read(&e.x);
         }
-        if (!e.ok && id != CHIP) {
+        if (e.error != ESP_OK && id != CHIP) {
             ready = false;
         }
 
@@ -77,7 +78,7 @@ static void sample_task(void *arg)
         if (xQueueSend(s_samples, &e, pdMS_TO_TICKS(10)) != pdTRUE) {
             ESP_LOGW(TAG, "queue full, id=%d", id);
         }
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(e.ok ? periods[id] : 1000));
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(e.error == ESP_OK ? periods[id] : 1000));
     }
 }
 
@@ -113,13 +114,13 @@ void app_main(void)
 
         /* 即使屏幕失联，仍持续消费事件；重试限频为 1 秒一次。 */
         if (!screen_ready && now >= next_retry_us) {
-            screen_ready = oled_reset();
+            screen_ready = oled_reset() == ESP_OK;
             next_retry_us = now + 1000000;
         }
         if (now >= next_log_us) {
             for (int i = 0; i < SENSOR_COUNT; i++) {
                 ESP_LOGI(TAG, "id=%d seen=%d status=%s x=%.2f age=%lld ms", i, seen[i],
-                         latest[i].ok ? "OK" : "ERROR", latest[i].x,
+                         esp_err_to_name(latest[i].error), latest[i].x,
                          (now - latest[i].sampled_us) / 1000);
             }
             next_log_us = now + 2000000;
@@ -136,7 +137,7 @@ void app_main(void)
             char text[32];
             if (!seen[i]) {
                 snprintf(text, sizeof(text), "%s WAIT", labels[i]);
-            } else if (!latest[i].ok) {
+            } else if (latest[i].error != ESP_OK) {
                 snprintf(text, sizeof(text), "%s ERR", labels[i]);
             } else if (now - latest[i].sampled_us > 3000000) {
                 snprintf(text, sizeof(text), "%s STALE", labels[i]);
@@ -145,7 +146,7 @@ void app_main(void)
             }
             oled_text(0, 2 + i * 2, text);
         }
-        if (!oled_refresh()) {
+        if (oled_refresh() != ESP_OK) {
             screen_ready = false;
             next_retry_us = now + 1000000;
         }

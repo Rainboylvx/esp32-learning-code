@@ -36,12 +36,16 @@ void key_init(void)
 {
     s_event_queue = xQueueCreate(8, sizeof(uint32_t));
 
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << BOOT_KEY_GPIO,
         .mode = GPIO_MODE_INPUT,
+        // 原理图未画外部上拉；内部上拉让松开时的 GPIO0 稳定为高电平。
         .pull_up_en = GPIO_PULLUP_ENABLE,
-        .intr_type = GPIO_INTR_NEGEDGE, /* 按下 = 高变低 */
-    });
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        // 按下 = 高变低，只在这条边沿上触发中断。
+        .intr_type = GPIO_INTR_NEGEDGE,
+    };
+    gpio_config(&config);
 
     /* IRAM 标志让中断在 Flash 不可用时仍可运行。 */
     gpio_install_isr_service(ESP_INTR_FLAG_IRAM);

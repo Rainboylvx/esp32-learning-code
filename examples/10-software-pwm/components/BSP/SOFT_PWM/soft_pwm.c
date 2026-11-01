@@ -42,10 +42,14 @@ void soft_pwm_set(unsigned slots_on)
 
 void soft_pwm_init(void)
 {
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << PWM_GPIO,
         .mode = GPIO_MODE_OUTPUT,
-    });
+        .pull_up_en = GPIO_PULLUP_DISABLE,   // 外部电路已定型，不用内部上下拉
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,      // 输出脚不用中断
+    };
+    gpio_config(&config);
     gpio_set_level(PWM_GPIO, 1); /* 先熄灯再启动定时器 */
 
     gptimer_new_timer(&(gptimer_config_t){

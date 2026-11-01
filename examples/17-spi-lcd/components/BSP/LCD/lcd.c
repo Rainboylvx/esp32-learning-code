@@ -31,10 +31,14 @@ static void command(uint8_t cmd, const void *data, size_t n)
 
 void lcd_init(void)
 {
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << CONFIG_LESSON_LCD_DC,
         .mode = GPIO_MODE_OUTPUT,
-    });
+        .pull_up_en = GPIO_PULLUP_DISABLE,   // 外部电路已定型，不用内部上下拉
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,      // 输出脚不用中断
+    };
+    gpio_config(&config);
 
     spi_bus_config_t bus = {.mosi_io_num = CONFIG_LESSON_SPI_MOSI, .miso_io_num = -1,
         .sclk_io_num = CONFIG_LESSON_SPI_SCLK, .quadwp_io_num = -1, .quadhd_io_num = -1,

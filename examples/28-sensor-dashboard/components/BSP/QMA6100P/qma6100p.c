@@ -10,12 +10,6 @@
 
 static i2c_master_dev_handle_t s_dev;
 
-/* i2c_master_transmit_receive() 返回实际读到的字节数，短读就是器件没应答。 */
-static bool reg_read_ok(uint8_t reg, void *data, size_t size)
-{
-    return i2c_master_transmit_receive(s_dev, &reg, 1, data, size, 50) == size;
-}
-
 void motion_open(i2c_master_bus_handle_t bus)
 {
     bus_device(bus, 0x12, &s_dev);
@@ -44,16 +38,17 @@ void motion_reset(void)
     reg_write(s_dev, 0x11, 0x84);
 }
 
-bool motion_read(acceleration_t *out)
+esp_err_t motion_read(acceleration_t *out)
 {
     uint8_t b[6];
 
-    if (!reg_read_ok(1, b, 6)) {
-        return false;
+    esp_err_t err = reg_read(s_dev, 1, b, 6);
+    if (err != ESP_OK) {
+        return err;
     }
     /* 先拼 int16 再右移：移位会把符号位一起带过来，正数才不会溢出成大负值。 */
     out->x = ((int16_t)((b[1] << 8) | b[0]) >> 2) / 1024.0f;
     out->y = ((int16_t)((b[3] << 8) | b[2]) >> 2) / 1024.0f;
     out->z = ((int16_t)((b[5] << 8) | b[4]) >> 2) / 1024.0f;
-    return true;
+    return ESP_OK;
 }

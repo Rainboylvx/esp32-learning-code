@@ -14,10 +14,11 @@ void app_main(void)
 
     while (1) {
         float temperature, humidity;
-        if (dht_read(&temperature, &humidity)) {
+        esp_err_t err = dht_read(&temperature, &humidity);
+        if (err == ESP_OK) {
             ESP_LOGI("dht11", "temperature=%.1f C humidity=%.1f %%", temperature, humidity);
         } else {
-            ESP_LOGW("dht11", "read failed");
+            ESP_LOGW("dht11", "read failed: %s", esp_err_to_name(err));
         }
         vTaskDelay(pdMS_TO_TICKS(2000)); /* DHT11 不适合高速采样。 */
     }

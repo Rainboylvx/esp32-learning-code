@@ -20,11 +20,14 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 void dht_init(void)
 {
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << DQ,
         .mode = GPIO_MODE_INPUT_OUTPUT_OD, /* 开漏：写 1 表示释放总线，靠外部上拉拉高。 */
         .pull_up_en = GPIO_PULLUP_ENABLE,
-    });
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,     // 单总线靠主动采样，不用边沿中断
+    };
+    gpio_config(&config);
     gpio_set_level(DQ, 1);
 }
 
@@ -40,7 +43,7 @@ static int pulse(int level, int max_us)
     return t;
 }
 
-bool dht_read(float *temperature, float *humidity)
+esp_err_t dht_read(float *temperature, float *humidity)
 {
     uint8_t b[5] = {0};
     gpio_set_level(DQ, 0);
@@ -66,16 +69,16 @@ bool dht_read(float *temperature, float *humidity)
     }
     portEXIT_CRITICAL(&s_lock); /* 包括失败路径，也必须离开临界区。 */
 
-    if (!ok) return false;
-    if ((uint8_t)(b[0] + b[1] + b[2] + b[3]) != b[4]) return false;
+    if (!ok) return ESP_ERR_TIMEOUT;
+    if ((uint8_t)(b[0] + b[1] + b[2] + b[3]) != b[4]) return ESP_ERR_INVALID_CRC;
 
     /* DHT11 整数版：b[0] 湿度整数、b[2] 温度整数，b[1]/b[3] 是分辨率扩展位。 */
     float h = b[0] + b[1] * 0.1f;
     float t = (b[2] & 0x7f) + b[3] * 0.1f;
     if (b[2] & 0x80) t = -t; /* bit7 是符号位。 */
-    if (h > 100 || t < 0 || t > 50) return false; /* 器件量程之外，按读失败处理。 */
+    if (h > 100 || t < 0 || t > 50) return ESP_ERR_INVALID_RESPONSE; /* 器件量程之外。 */
 
     *humidity = h;
     *temperature = t; /* 校验成功之后才更新调用者的数据。 */
-    return true;
+    return ESP_OK;
 }

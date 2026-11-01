@@ -9,6 +9,10 @@
 #include "key.h"
 #include "led.h"
 
+// 队列最多暂存 8 个尚未处理的按键事件。人的按键速度很慢，
+// 这里留多个位置是为了让读者看清「队列可以排队」的含义。
+#define EVENT_QUEUE_LENGTH 8
+
 #define TASK_STACK_SIZE 3072 /* IDF 中 xTaskCreate() 的栈单位是字节 */
 #define TASK_PRIORITY 5
 #define KEY_SCAN_INTERVAL_MS 10
@@ -98,8 +102,7 @@ void app_main(void)
     led_init();
     key_init();
 
-    /* 8 个位置是为了让读者看清「队列可以排队」，人的按键速度远用不满。 */
-    s_event_queue = xQueueCreate(8, sizeof(app_event_t));
+    s_event_queue = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(app_event_t));
 
     /* 先创建 status_task 并拿到句柄，led_task 才能向它发通知。 */
     xTaskCreate(status_task, "status_task", TASK_STACK_SIZE, NULL, TASK_PRIORITY,

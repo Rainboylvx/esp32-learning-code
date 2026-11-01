@@ -3,9 +3,14 @@
  */
 #pragma once
 
-#include <stdbool.h>
+#include "esp_err.h"
 
 void dht_init(void);
 
-/* 读一次温湿度；校验和或量程检查不通过时返回 false，且不写输出参数。 */
-bool dht_read(float *temperature, float *humidity);
+/*
+ * 读一次温湿度，失败时不写输出参数。
+ *
+ * ESP_OK 成功；ESP_ERR_TIMEOUT 响应时序不对（器件未接或线太长）；
+ * ESP_ERR_INVALID_CRC 校验和不符；ESP_ERR_INVALID_RESPONSE 超出器件量程。
+ */
+esp_err_t dht_read(float *temperature, float *humidity);

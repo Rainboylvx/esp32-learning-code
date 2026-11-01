@@ -9,11 +9,14 @@
 
 void led_init(void)
 {
-    /* 输出脚不需要内部上下拉，也不产生中断；未写的字段由指定初始化自动清零。 */
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << LED_GPIO,
         .mode = GPIO_MODE_OUTPUT,
-    });
+        .pull_up_en = GPIO_PULLUP_DISABLE,   // 外部电路已定型，不用内部上下拉
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,      // 输出脚不用中断
+    };
+    gpio_config(&config);
     led_set(false);
 }
 

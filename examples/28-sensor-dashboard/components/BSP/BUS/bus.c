@@ -21,14 +21,14 @@ void bus_device(i2c_master_bus_handle_t bus, uint8_t address, i2c_master_dev_han
     }, out);
 }
 
-void reg_read(i2c_master_dev_handle_t dev, uint8_t reg, void *data, size_t size)
+esp_err_t reg_read(i2c_master_dev_handle_t dev, uint8_t reg, void *data, size_t size)
 {
     /* 一次事务包含写寄存器地址、重复 START、读取数据；50 ms 后必须返回。 */
-    i2c_master_transmit_receive(dev, &reg, 1, data, size, 50);
+    return i2c_master_transmit_receive(dev, &reg, 1, data, size, 50);
 }
 
-void reg_write(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t value)
+esp_err_t reg_write(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t value)
 {
     uint8_t packet[] = {reg, value};
-    i2c_master_transmit(dev, packet, sizeof(packet), 50);
+    return i2c_master_transmit(dev, packet, sizeof(packet), 50);
 }

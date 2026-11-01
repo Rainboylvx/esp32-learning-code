@@ -38,10 +38,10 @@ static uint16_t glyph(char c)
 }
 
 /* Co=0, D/C#=0：后面是命令而不是显示数据。 */
-static bool command(uint8_t value)
+static esp_err_t command(uint8_t value)
 {
     uint8_t packet[] = {0x00, value};
-    return i2c_master_transmit(s_dev, packet, sizeof(packet), 50) == sizeof(packet);
+    return i2c_master_transmit(s_dev, packet, sizeof(packet), 50);
 }
 
 void oled_open(i2c_master_bus_handle_t bus)
@@ -49,14 +49,18 @@ void oled_open(i2c_master_bus_handle_t bus)
     bus_device(bus, 0x3c, &s_dev);
 }
 
-bool oled_reset(void)
+esp_err_t oled_reset(void)
 {
 #ifndef CONFIG_LESSON_OLED_SIMPLE
     /* 教材 16 针 OLED：D/C 拉低选地址 0x3c；D2 与 D1 相连时不得驱动 GPIO6。 */
-    gpio_config(&(gpio_config_t){
+    const gpio_config_t config = {
         .pin_bit_mask = 1ULL << CONFIG_LESSON_OLED_DC,
         .mode = GPIO_MODE_OUTPUT,
-    });
+        .pull_up_en = GPIO_PULLUP_DISABLE,   // 外部电路已定型，不用内部上下拉
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,      // 输出脚不用中断
+    };
+    gpio_config(&config);
     gpio_set_level(CONFIG_LESSON_OLED_DC, 0);
     gpio_set_direction(CONFIG_LESSON_OLED_D2, GPIO_MODE_INPUT);
     exio_output(0x20, 0);
@@ -71,9 +75,10 @@ bool oled_reset(void)
         0xd9, 0xf1, 0xdb, 0x40, 0xa4, 0xa6, 0xaf,
     };
     for (size_t i = 0; i < sizeof(init); ++i) {
-        if (!command(init[i])) return false;
+        esp_err_t err = command(init[i]);
+        if (err != ESP_OK) return err;
     }
-    return true;
+    return ESP_OK;
 }
 
 void oled_clear(void)
@@ -102,18 +107,18 @@ void oled_text(int column, int page, const char *text)
     }
 }
 
-bool oled_refresh(void)
+esp_err_t oled_refresh(void)
 {
     /* 绘图全在 RAM 里做完再传屏，屏幕不会先闪一下空白。 */
     for (int page = 0; page < 8; page++) {
-        if (!command(0xb0 + page) || !command(0) || !command(0x10)) {
-            return false;
-        }
+        esp_err_t err = command(0xb0 + page);   /* 页地址 */
+        if (err == ESP_OK) err = command(0);    /* 列地址低 4 位 */
+        if (err == ESP_OK) err = command(0x10); /* 列地址高 4 位 */
+        if (err != ESP_OK) return err;
         uint8_t packet[129] = {0x40}; /* D/C#=1：显示数据 */
         memcpy(packet + 1, s_frame + page * 128, 128);
-        if (i2c_master_transmit(s_dev, packet, sizeof(packet), 50) != ESP_OK) {
-            return false;
-        }
+        err = i2c_master_transmit(s_dev, packet, sizeof(packet), 50);
+        if (err != ESP_OK) return err;
     }
-    return true;
+    return ESP_OK;
 }

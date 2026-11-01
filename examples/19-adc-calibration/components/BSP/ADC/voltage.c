@@ -36,19 +36,29 @@ void voltage_init(void)
     /* 校准不可用时仍允许读取 raw，因此这里不视为初始化失败。 */
 }
 
-bool voltage_read(int *raw, int *millivolts)
+esp_err_t voltage_read(int *raw, int *millivolts)
 {
     int sum = 0;
     for (int i = 0; i < 16; i++) {
         int value;
-        adc_oneshot_read(s_unit, CONFIG_LESSON_ADC_CHANNEL, &value);
+        esp_err_t err = adc_oneshot_read(s_unit, CONFIG_LESSON_ADC_CHANNEL, &value);
+        if (err != ESP_OK) {
+            return err;
+        }
         sum += value;
         vTaskDelay(pdMS_TO_TICKS(1)); /* 分散采样并让出 CPU。 */
     }
 
     int average = sum / 16, mv = 0;
-    bool calibrated = s_calibration && adc_cali_raw_to_voltage(s_calibration, average, &mv) == ESP_OK;
     *raw = average;
-    *millivolts = calibrated ? mv : 0;
-    return calibrated;
+    *millivolts = 0;
+    if (s_calibration == NULL) {
+        return ESP_ERR_NOT_SUPPORTED; /* 没有校准曲线，raw 仍然可用。 */
+    }
+
+    esp_err_t err = adc_cali_raw_to_voltage(s_calibration, average, &mv);
+    if (err == ESP_OK) {
+        *millivolts = mv;
+    }
+    return err;
 }

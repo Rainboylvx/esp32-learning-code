@@ -5,13 +5,15 @@
  */
 #pragma once
 
-#include <stdbool.h>
+#include "esp_err.h"
 
 void voltage_init(void);
 
 /*
- * 采样一次并返回平均值。
+ * 采样 16 次取平均。
  *
- * 返回 true 表示 *millivolts 有效；返回 false 表示没有校准曲线，此时只有 *raw 有意义。
+ * ESP_OK：*raw 与 *millivolts 都有效；
+ * ESP_ERR_NOT_SUPPORTED：芯片没有出厂校准数据（*raw 仍然有效，*millivolts 为 0）；
+ * 其他：ADC 驱动错误码，此时两个输出参数都不保证有意义。
  */
-bool voltage_read(int *raw, int *millivolts);
+esp_err_t voltage_read(int *raw, int *millivolts);

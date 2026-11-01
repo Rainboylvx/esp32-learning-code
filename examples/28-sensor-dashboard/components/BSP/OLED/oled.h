@@ -7,9 +7,9 @@
 #pragma once
 #include "bus.h"
 
-/* 屏幕可能没插或掉线，所以刷新路径的返回值只是「这一帧送成功了吗」。 */
+/* 屏幕可能没插或掉线，初始化与刷新都返回 I2C 驱动的错误码。 */
 void oled_open(i2c_master_bus_handle_t bus);
-bool oled_reset(void);
+esp_err_t oled_reset(void);
 void oled_clear(void);
 void oled_text(int column, int page, const char *text);
-bool oled_refresh(void);
+esp_err_t oled_refresh(void);
