@@ -1,0 +1,23 @@
+menu "DNESP32S3 V1.2 pin map"
+# 板载固定连线，仅用于将引脚约定记录到 sdkconfig；改板卡应同时核对 BSP。
+config LESSON_LCD_DC
+    int
+    default 40
+config LESSON_SPI_MOSI
+    int
+    default 11
+config LESSON_SPI_SCLK
+    int
+    default 12
+config LESSON_LCD_CS
+    int
+    default 21
+endmenu
+
+# 其余固定硬件连线。
+config LESSON_I2C_SDA
+    int
+    default 41
+config LESSON_I2C_SCL
+    int
+    default 42

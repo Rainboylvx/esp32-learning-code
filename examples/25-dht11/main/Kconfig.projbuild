@@ -1,0 +1,6 @@
+menu "DNESP32S3 V1.2 pin map"
+# 板载固定连线，仅用于将引脚约定记录到 sdkconfig；改板卡应同时核对 BSP。
+config LESSON_ONEWIRE
+    int
+    default 0
+endmenu

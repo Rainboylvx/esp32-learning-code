@@ -15,3 +15,5 @@ idf.py -p '/dev/cu.替换为开发板端口' flash monitor
 ```
 
 预期红色 LED 每隔 1 秒翻转一次。串口中的 `elapsed` 应接近 `1000000 us`，但软件调度会带来少量误差。按 `Ctrl+]` 退出串口监视器。
+
+> 教学版省略了返回值检查。生产代码应在 `led_init()`、`xTaskCreate()`、`esp_timer_create()`、`esp_timer_start_periodic()` 等调用外加上 `ESP_ERROR_CHECK()`，让初始化失败立刻暴露而不是带着半初始化状态继续跑。

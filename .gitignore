@@ -5,6 +5,9 @@ AGENTS.md
 build/
 managed_components/
 
+# pi agent 本地运行数据
+.pi-subagents/
+
 # macOS
 .DS_Store
 

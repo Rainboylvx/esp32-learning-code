@@ -1,8 +1,12 @@
+/*
+ * 12-key-breathing-modes —— BOOT 键在 关/常亮/呼吸 三档间切换。
+ * 两个生产者（按键任务、定时器）只投递事件，状态与 PWM 输出由本任务独占。
+ */
 #include "app_model.h"
-#include "key.h"
-#include "pwm_led.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "key.h"
+#include "pwm_led.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -36,16 +40,13 @@ static void key_task(void *arg)
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(pwm_led_init());
-    ESP_ERROR_CHECK(key_init());
+    pwm_led_init();
+    key_init();
     s_events = xQueueCreate(16, sizeof(event_t));
-    ESP_ERROR_CHECK(s_events ? ESP_OK : ESP_ERR_NO_MEM);
-    ESP_ERROR_CHECK(xTaskCreate(key_task, "key_input", 3072, NULL, 5, NULL)
-                    == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
-    esp_timer_create_args_t config = {.callback = tick_callback,
-        .dispatch_method = ESP_TIMER_TASK, .name = "refresh"};
-    ESP_ERROR_CHECK(esp_timer_create(&config, &s_timer));
-    ESP_ERROR_CHECK(esp_timer_start_periodic(s_timer, 20000));
+    xTaskCreate(key_task, "key_input", 3072, NULL, 5, NULL);
+    esp_timer_create(&(esp_timer_create_args_t){.callback = tick_callback,
+        .dispatch_method = ESP_TIMER_TASK, .name = "refresh"}, &s_timer);
+    esp_timer_start_periodic(s_timer, 20000);
     app_model_t model = {.mode = APP_OFF, .entered_at_us = esp_timer_get_time()};
     uint32_t last = 0;
     while (1) {
@@ -59,7 +60,7 @@ void app_main(void)
         }
         uint32_t brightness = app_model_brightness(&model, now);
         if (brightness != last) {
-            ESP_ERROR_CHECK(pwm_led_set(brightness));
+            pwm_led_set(brightness);
             last = brightness;
         }
     }

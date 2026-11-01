@@ -1,16 +1,12 @@
+/*
+ * LED BSP 接口：屏蔽「LED 接哪个引脚、高电平还是低电平点亮」这类板级差异。
+ */
 #pragma once
 
 #include <stdbool.h>
-#include "esp_err.h"
 
-/**
- * @brief 初始化 DNESP32S3 板载红色 LED，初始化后默认熄灭。
- */
-esp_err_t led_init(void);
+/* 将板载用户 LED 配置为输出，并默认熄灭。 */
+void led_init(void);
 
-/**
- * @brief 设置板载红色 LED 的逻辑状态。
- *
- * @param on true 点亮，false 熄灭。
- */
-esp_err_t led_set(bool on);
+/* on = true 点亮，false 熄灭（内部已处理低电平点亮）。 */
+void led_set(bool on);

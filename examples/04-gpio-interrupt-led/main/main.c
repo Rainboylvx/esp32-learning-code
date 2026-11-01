@@ -1,70 +1,43 @@
+/*
+ * 04-gpio-interrupt-led —— GPIO 外部中断控制 LED
+ *
+ * 数据通路：BOOT 键(GPIO0) 下降沿 -> key_gpio_isr() 投递队列
+ *           -> key_task() 消抖、等松手、翻转 LED。
+ *
+ * 重点是这条分工线：ISR 里不延时、不打日志、不碰外设，耗时动作全在任务里。
+ */
 #include <stdbool.h>
-#include <stdint.h>
-#include "driver/gpio.h"
-#include "esp_err.h"
+
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 #include "freertos/task.h"
-#include "exit.h"
+
+#include "key.h"
 #include "led.h"
 
 static const char *TAG = "gpio_interrupt_demo";
 
-#define EVENT_QUEUE_LENGTH 8
-#define TASK_STACK_SIZE 3072
-#define TASK_PRIORITY 5
-#define DEBOUNCE_MS 20
-#define POLL_MS 10
-
-static void exit_task(void *arg)
+/* 每收到一次真实按键就翻转一次 LED。 */
+static void key_task(void *arg)
 {
     (void)arg;
-    uint32_t gpio_num;
     bool led_on = false;
 
     while (1) {
-        if (xQueueReceive(exit_event_queue(), &gpio_num, portMAX_DELAY) != pdTRUE) {
-            continue;
+        if (!key_wait_press()) {
+            continue; /* 抖动造成的假事件，丢掉 */
         }
-        if (gpio_num != BOOT_INT_GPIO_PIN) {
-            continue;
-        }
-
-        // ISR 到达这里只说明发生了边沿，延时和电平确认放在任务上下文。
-        vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
-        if (gpio_get_level(BOOT_INT_GPIO_PIN) != 0) {
-            continue;
-        }
-
         led_on = !led_on;
-        ESP_ERROR_CHECK(led_set(led_on));
-        ESP_LOGI(TAG, "BOOT press accepted, LED %s", led_on ? "on" : "off");
-
-        // 等待按键松开，避免长按或抖动再次产生业务事件。
-        while (gpio_get_level(BOOT_INT_GPIO_PIN) == 0) {
-            vTaskDelay(pdMS_TO_TICKS(POLL_MS));
-        }
-        vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
+        led_set(led_on);
+        ESP_LOGI(TAG, "BOOT press, LED %s", led_on ? "on" : "off");
     }
 }
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(led_init());
-// 句柄 -> handle 
-    QueueHandle_t event_queue = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(uint32_t));// unsigned int
-    ESP_ERROR_CHECK(event_queue != NULL ? ESP_OK : ESP_ERR_NO_MEM);
-
-    ESP_ERROR_CHECK(exit_init(event_queue));
-    ESP_ERROR_CHECK(xTaskCreate(exit_task,
-                                "exit_task",
-                                TASK_STACK_SIZE,
-                                NULL,
-                                TASK_PRIORITY,
-                                NULL) == pdPASS
-                        ? ESP_OK
-                        : ESP_ERR_NO_MEM);
+    led_init();
+    key_init(); /* 装好中断，此后的按键事件由队列转交给 key_task */
+    xTaskCreate(key_task, "key_task", 3072, NULL, 5, NULL);
 
     ESP_LOGI(TAG, "Ready: press BOOT to toggle LED");
 }

@@ -1,17 +1,20 @@
+/* LED BSP 实现：板载 LED 的引脚与电平极性都收在这里。 */
 #include "led.h"
-#include "esp_check.h"
+
 #include "driver/gpio.h"
 
-esp_err_t led_init(void)
+#define LED_GPIO GPIO_NUM_1 /* DNESP32S3 V1.2 板载红色 LED，低电平点亮 */
+
+void led_init(void)
 {
-    // DNESP32S3 V1.2：GPIO1 输出低电平，红色 LED 点亮。
-    gpio_config_t config = {.pin_bit_mask = 1ULL << GPIO_NUM_1,
-                            .mode = GPIO_MODE_OUTPUT};
-    ESP_RETURN_ON_ERROR(gpio_config(&config), "led", "GPIO init");
-    return led_set(false);
+    gpio_config(&(gpio_config_t){
+        .pin_bit_mask = 1ULL << LED_GPIO,
+        .mode = GPIO_MODE_OUTPUT,
+    });
+    led_set(false);
 }
 
-esp_err_t led_set(bool on)
+void led_set(bool on)
 {
-    return gpio_set_level(GPIO_NUM_1, on ? 0 : 1);
+    gpio_set_level(LED_GPIO, on ? 0 : 1); /* 业务语义 true=亮，硬件是低电平点亮，故取反 */
 }

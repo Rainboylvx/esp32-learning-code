@@ -1,7 +1,5 @@
 #include "fade.h"
 #include "driver/ledc.h"
-#include "esp_check.h"
-#include "esp_attr.h"
 
 static bool IRAM_ATTR fade_done(const ledc_cb_param_t *event, void *arg)
 {
@@ -12,24 +10,23 @@ static bool IRAM_ATTR fade_done(const ledc_cb_param_t *event, void *arg)
     return woken == pdTRUE;
 }
 
-esp_err_t fade_init(TaskHandle_t receiver)
+void fade_init(TaskHandle_t receiver)
 {
-    ESP_RETURN_ON_ERROR(ledc_fade_func_install(0), "fade", "install");
-    ledc_cbs_t callbacks = {.fade_cb = fade_done};
-    return ledc_cb_register(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0,
-                           &callbacks, receiver);
+    ledc_fade_func_install(0);
+    ledc_cb_register(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0,
+                     &(ledc_cbs_t){.fade_cb = fade_done}, receiver);
 }
 
-esp_err_t fade_to(uint32_t brightness, int duration_ms)
+void fade_to(uint32_t brightness, int duration_ms)
 {
-    if (brightness > PWM_LED_MAX || duration_ms <= 0) return ESP_ERR_INVALID_ARG;
-    ESP_RETURN_ON_ERROR(ledc_set_fade_with_time(LEDC_LOW_SPEED_MODE,
-        LEDC_CHANNEL_0, brightness, duration_ms), "fade", "target");
-    return ledc_fade_start(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, LEDC_FADE_NO_WAIT);
+    // 越界亮度或零时长直接忽略，否则暂停/继续的逻辑状态会与实际 PWM 脱节。
+    if (brightness > PWM_LED_MAX || duration_ms <= 0) return;
+    ledc_set_fade_with_time(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, brightness, duration_ms);
+    ledc_fade_start(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, LEDC_FADE_NO_WAIT);
 }
 
-esp_err_t fade_stop(void)
+void fade_stop(void)
 {
     // ESP32-S3 支持中止 NO_WAIT 渐变；停止后才允许设置新的占空比。
-    return ledc_fade_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    ledc_fade_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }

@@ -1,0 +1,8 @@
+
+# 其余固定硬件连线。
+config LESSON_I2C_SDA
+    int
+    default 41
+config LESSON_I2C_SCL
+    int
+    default 42
