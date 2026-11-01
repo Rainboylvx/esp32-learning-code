@@ -26,7 +26,7 @@ static void worker(void *arg)
             while (esp_timer_get_time() < deadline) { }
         }
 #endif
-        esp_task_wdt_reset();
+        esp_task_wdt_reset(); //?? 重置
         ESP_LOGI("wdt_demo", "healthy batch %u", ++rounds);
         /* 修复版：把长业务拆成有限批次，并在批次之间阻塞让出 CPU。 */
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -35,11 +35,14 @@ static void worker(void *arg)
 
 void app_main(void)
 {
+    // ?? 初始化: 初始化任务看门狗
     esp_task_wdt_init(&(esp_task_wdt_config_t){
         .timeout_ms = 3000,
         .idle_core_mask = 1U << 0, /* 同时监测 CPU0 空闲任务能否获得运行机会 */
         .trigger_panic = true,
     });
 
+    //??  xTaskCreatePinnedToCore
+    // 将 worker 固定在 CPU0	
     xTaskCreatePinnedToCore(worker, "wdt_worker", 3072, NULL, 5, NULL, 0);
 }

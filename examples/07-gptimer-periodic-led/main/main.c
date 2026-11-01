@@ -16,6 +16,8 @@
 void app_main(void)
 {
     led_init();
+    // ? 第一次遇到: xTaskGetCurrentTaskHandle
+    // main 函数也是一个 task ?
     tick_start(xTaskGetCurrentTaskHandle()); /* 通知发到当前任务，句柄须一直有效 */
     bool on = false;
     int64_t previous = esp_timer_get_time();

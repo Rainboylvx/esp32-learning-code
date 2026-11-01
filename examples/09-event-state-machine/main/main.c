@@ -31,8 +31,18 @@ void app_main(void)
             ESP_LOGI("state", "mode=%d (0=OFF, 1=ON, 2=BLINK)", mode);
         }
         /* 每 500 ms 变一次状态但不阻塞 500 ms；漏拍时按实际时间求相位。 */
-        bool on = mode == MODE_ON ||
-            (mode == MODE_BLINK && ((now - entered_at) / 500000) % 2 == 0);
+        bool on = false;
+        if (mode == MODE_ON) {
+            on = true; // 打开 
+        } else if (mode == MODE_BLINK) {
+            // 闪烁
+            int64_t elapsed = now - entered_at;
+            int64_t half_periods = elapsed / 500000;
+            on = (half_periods % 2 == 0);
+        }
+        // 默认是关闭
+
+        // 模式切换
         if (on != previous_on) {
             led_set(on);
             previous_on = on;
