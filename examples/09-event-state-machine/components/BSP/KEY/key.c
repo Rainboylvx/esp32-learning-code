@@ -37,14 +37,26 @@ void key_init(void)
 bool key_poll(int64_t now_us)
 {
     int raw = gpio_get_level(BOOT_KEY_GPIO);
+
+    /* 第 1 步：电平刚变化，重新开始 20 ms 计时。 */
     if (raw != s_raw) {
         s_raw = raw;
-        s_changed_at = now_us; /* 发生任意抖动，都重新计时 */
+        s_changed_at = now_us;
     }
+
+    /* 第 2 步：这个电平还没稳定满 20 ms，本轮不产生事件。 */
     if (now_us - s_changed_at < DEBOUNCE_US) return false;
+
+    /* 第 3 步：读到稳定的高电平，说明键已松开，重新允许下一次按下。 */
     if (s_raw == 1) s_press_allowed = true;
+
+    /* 第 4 步：稳定值和上次确认的一样，没有新事件。 */
     if (s_raw == s_stable) return false;
+
+    /* 第 5 步：稳定值变了，记录新状态。 */
     s_stable = s_raw;
+
+    /* 第 6 步：新状态是按下，且当前允许报事件，就报一次并禁止连发。 */
     if (s_stable == 0 && s_press_allowed) {
         s_press_allowed = false;
         return true;
