@@ -2,7 +2,7 @@
  * KEY BSP：BOOT 键的下降沿中断。
  *
  * ISR 只做一件事——把引脚号丢进队列就返回；消抖、等松手这些耗时动作全在
- * key_wait_press() 里、跑在任务上下文，中断因此能保持极短。
+ * key_confirm_press() 里、跑在任务上下文，中断因此能保持极短。
  */
 #include "key.h"
 
@@ -10,13 +10,12 @@
 
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 #include "freertos/task.h"
 
 #define BOOT_KEY_GPIO GPIO_NUM_0 /* DNESP32S3 V1.2：BOOT 按键按下接地 */
 #define DEBOUNCE_MS 20           /* 机械按键抖动一般在 5~20 ms 内结束 */
 
-/* ISR 与任务之间的单向信箱，队列归本文件私有。 */
+/* ISR 用的队列句柄，由 key_init() 注入；队列本身归调用方所有。 */
 static QueueHandle_t s_event_queue;
 
 /* IRAM_ATTR：保证 Flash 被禁用时中断仍能执行。 */
@@ -32,9 +31,9 @@ static void IRAM_ATTR key_gpio_isr(void *arg)
     }
 }
 
-void key_init(void)
+void key_init(QueueHandle_t event_queue)
 {
-    s_event_queue = xQueueCreate(8, sizeof(uint32_t));
+    s_event_queue = event_queue;
 
     const gpio_config_t config = {
         .pin_bit_mask = 1ULL << BOOT_KEY_GPIO,
@@ -52,15 +51,8 @@ void key_init(void)
     gpio_isr_handler_add(BOOT_KEY_GPIO, key_gpio_isr, (void *)(uintptr_t)BOOT_KEY_GPIO);
 }
 
-bool key_wait_press(void)
+bool key_confirm_press(void)
 {
-    uint32_t gpio_num;
-
-    /* portMAX_DELAY：队列为空时不占 CPU，由调度器挂起本任务。 */
-    if (xQueueReceive(s_event_queue, &gpio_num, portMAX_DELAY) != pdTRUE) {
-        return false;
-    }
-
     /* 边沿到达只说明电平变过，先越过抖动区再确认键真的还按着。 */
     vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
     if (gpio_get_level(BOOT_KEY_GPIO) != 0) {

@@ -21,11 +21,13 @@ idf.py -p '/dev/cu.替换为开发板端口' flash monitor
 ## 代码结构
 
 ```text
-main/main.c          业务：收到一次按键就翻转 LED 并打日志
+main/main.c          创建队列；任务从队列取事件、翻转 LED
+components/BSP/KEY/  BOOT 键：下降沿中断，ISR 把引脚号投进 main 创建的队列
 components/BSP/LED/  板载 LED：引脚与电平极性
-components/BSP/KEY/  BOOT 键：下降沿中断 -> 内部队列 -> key_wait_press()
 ```
 
-中断服务程序只把引脚号丢进队列就返回，消抖与「等松手」都由 `key_wait_press()` 在任务上下文完成。
+数据通路是 `ISR -> 队列 -> 任务` 三段，三段都在 `main.c` 里看得见：`xQueueCreate()`
+建队列，`key_init()` 把队列交给 BSP 让 ISR 往里投，`key_task()` 用 `xQueueReceive()`
+取事件。消抖与「等松手」仍留在 BSP 的 `key_confirm_press()`，因为那是按键的硬件特性。
 
 > 教学版省略了返回值检查。生产代码应在 `key_init()`、`led_init()`、`xTaskCreate()` 等调用外加上 `ESP_ERROR_CHECK()`，让初始化失败立刻暴露而不是带着半初始化状态继续跑。

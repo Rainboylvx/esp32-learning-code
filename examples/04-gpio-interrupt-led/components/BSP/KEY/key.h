@@ -1,19 +1,25 @@
 /*
- * KEY BSP 接口：把 BOOT 键的 GPIO 边沿中断包装成「一次按键」。
+ * KEY BSP 接口：BOOT 键的下降沿中断。
  *
- * 上层不需要知道按键接哪个引脚、按下是高还是低，也不用管 ISR 怎么注册。
+ * 中断只负责把「按下了一次」投进调用方给的队列；消抖与等松手在任务上下文完成。
  */
 #pragma once
 
 #include <stdbool.h>
 
-/* 配置 BOOT 键为上拉输入 + 下降沿中断，并创建内部事件队列。 */
-void key_init(void);
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 /*
- * 阻塞到一次完整的按键后返回 true。
+ * 配置 BOOT 键为下降沿中断，并把触发时的引脚号投递到 event_queue。
  *
- * 返回时按键已经消抖并且已经松开，所以「长按只算一次」由这里保证。
- * 返回 false 表示这次边沿只是抖动，调用方直接忽略即可。
+ * event_queue 由调用方创建并持有，元素类型必须是 uint32_t。
  */
-bool key_wait_press(void);
+void key_init(QueueHandle_t event_queue);
+
+/*
+ * 确认这次按下是真的，并阻塞到松手，让「长按只算一次」由这里保证。
+ *
+ * 返回 false 表示这次边沿只是抖动，调用方直接丢弃该事件即可。
+ */
+bool key_confirm_press(void);
