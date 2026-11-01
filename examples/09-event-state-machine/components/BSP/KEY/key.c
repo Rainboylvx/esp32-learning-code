@@ -13,7 +13,8 @@
 /* 原始值、稳定值和变化时间均由扫描任务独占。 */
 static int s_raw = 1, s_stable = 1;
 static int64_t s_changed_at;
-static bool s_armed;
+/* true 表示允许产生下一次按下事件：上电时松开、或按下结束后重新松开才置真。 */
+static bool s_press_allowed;
 
 void key_init(void)
 {
@@ -30,7 +31,7 @@ void key_init(void)
     s_raw = s_stable = 1;
     s_changed_at = 0;
     /* 上电按住 BOOT 时不视为新按下，松开稳定后才允许产生事件。 */
-    s_armed = gpio_get_level(BOOT_KEY_GPIO) == 1;
+    s_press_allowed = gpio_get_level(BOOT_KEY_GPIO) == 1;
 }
 
 bool key_poll(int64_t now_us)
@@ -41,11 +42,11 @@ bool key_poll(int64_t now_us)
         s_changed_at = now_us; /* 发生任意抖动，都重新计时 */
     }
     if (now_us - s_changed_at < DEBOUNCE_US) return false;
-    if (s_raw == 1) s_armed = true;
+    if (s_raw == 1) s_press_allowed = true;
     if (s_raw == s_stable) return false;
     s_stable = s_raw;
-    if (s_stable == 0 && s_armed) {
-        s_armed = false;
+    if (s_stable == 0 && s_press_allowed) {
+        s_press_allowed = false;
         return true;
     }
     return false;
