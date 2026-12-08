@@ -17,19 +17,28 @@
 #define TASK_PRIORITY 5
 #define KEY_SCAN_INTERVAL_MS 10
 
+/* 教学用的「合批窗口」：收到第一次通知后再等这段时间，
+   把陆续到达的通知一起取走，返回值才会大于 1。
+   真实产品里这种窗口常用于合并高频事件，避免每个事件都刷一次日志。 */
+#define STATUS_BATCH_WINDOW_MS 300
+
 static const char *TAG = "freertos_demo";
 
-/* 应用层目前只有一种事件，之后可以继续增加其他输入。 */
+/* 应用层事件。它与 BSP 的 key_event_t 是两个概念：key_event_t 描述「GPIO0 发生了什么」，
+   app_event_type_t 描述「应用接下来要做什么」。多一层翻译，main 才不依赖按键的实现细节。 */
 typedef enum {
     APP_EVENT_BOOT_PRESSED = 1,
 } app_event_type_t;
 
-/* 队列按值拷贝整个结构体，生产者可以直接用栈上的局部变量投递。 */
+/* 队列按值拷贝整个结构体，生产者可以直接用栈上的局部变量投递。
+   目前只有一个事件类型也要用结构体：以后加字段时不必改函数签名。 */
 typedef struct {
     app_event_type_t type;
-    TickType_t tick; /* 事件产生时的 tick，便于观察时序 */
+    TickType_t tick; /* 事件产生时的 tick；打印时要乘 portTICK_PERIOD_MS 换成毫秒 */
 } app_event_t;
 
+/* 句柄只在 app_main 创建任务前写入，运行期只读——
+   它们不是「可变的共享状态」，所以不需要互斥锁。 */
 static QueueHandle_t s_event_queue;
 static TaskHandle_t s_status_task_handle;
 
@@ -48,7 +57,9 @@ static void key_task(void *arg)
             xQueueSend(s_event_queue, &event, portMAX_DELAY);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(KEY_SCAN_INTERVAL_MS)); /* 让出 CPU 给其他任务 */
+        /* 让出 CPU 给其他任务。注意这 10ms 只是扫描间隔：
+           若 key_scan() 正在做消抖，它内部还会各延时 10ms，一次按下确认约需 20~30ms。 */
+        vTaskDelay(pdMS_TO_TICKS(KEY_SCAN_INTERVAL_MS));
     }
 }
 
@@ -60,17 +71,18 @@ static void led_task(void *arg)
     app_event_t event;
 
     while (1) {
-        /* 队列为空时本任务挂起，不占 CPU。 */
-        if (xQueueReceive(s_event_queue, &event, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
+        /* 队列为空时本任务挂起，不占 CPU。
+           portMAX_DELAY 表示无限等待，因此这里不会超时返回，不必再查返回值。 */
+        xQueueReceive(s_event_queue, &event, portMAX_DELAY);
 
         if (event.type == APP_EVENT_BOOT_PRESSED) {
             led_on = !led_on;
             led_set(led_on);
+            /* tick × portTICK_PERIOD_MS 换成毫秒：HZ=100 时 1 tick = 10ms，
+               直接打印 tick 读者无法和真实时间对上。 */
             ESP_LOGI(TAG,
-                     "queue event: tick=%lu, LED %s",
-                     (unsigned long)event.tick,
+                     "queue event: t=%lums, LED %s",
+                     (unsigned long)(event.tick * portTICK_PERIOD_MS),
                      led_on ? "on" : "off");
 
             /* 通知只表达「又处理完一个事件」，不必再建第二个队列。 */
@@ -86,8 +98,12 @@ static void status_task(void *arg)
     uint32_t total_events = 0;
 
     while (1) {
-        /* pdTRUE 表示读取后清零；唤醒前若累计了多次通知，返回值会大于 1。 */
-        const uint32_t received = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        /* 先等第一次通知，再留一个 300ms 的合批窗口。
+           这期间到达的通知会一起被取走，返回值就可能大于 1。 */
+        uint32_t received = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        vTaskDelay(pdMS_TO_TICKS(STATUS_BATCH_WINDOW_MS));
+        received += ulTaskNotifyTake(pdTRUE, 0); /* 不等待，把窗口内余下的都取走 */
+
         total_events += received;
 
         ESP_LOGI(TAG,
@@ -104,7 +120,8 @@ void app_main(void)
 
     s_event_queue = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(app_event_t));
 
-    /* 先创建 status_task 并拿到句柄，led_task 才能向它发通知。 */
+    /* 数据流：key_task → 队列 → led_task → 通知 → status_task。
+       创建顺序却相反：先建被通知方并拿到句柄，led_task 才能向它发通知。 */
     xTaskCreate(status_task, "status_task", TASK_STACK_SIZE, NULL, TASK_PRIORITY,
                 &s_status_task_handle);
     xTaskCreate(led_task, "led_task", TASK_STACK_SIZE, NULL, TASK_PRIORITY, NULL);
