@@ -21,8 +21,10 @@ enum {
     STEP_BUTTON,
     STEP_CLOCK,
     STEP_BALL,
-    FACE_SIZE = 16,
+    MOOD_COUNT = 3,
     BALL_SIZE = 5,
+    HELLO_SCALE = 4,
+    HELLO_PIXEL_HEIGHT = 7 * HELLO_SCALE,   // 5x7 字模放大 4 倍：宽 (5*6-1)*4=116，高 28
     BOOT_GPIO = GPIO_NUM_0,
     POLL_MS = 10,
     DEBOUNCE_US = 25000,
@@ -34,25 +36,18 @@ enum {
 
 static const char *TAG = "oled_demo";
 
-static const uint16_t s_faces[][FACE_SIZE] = {
-    {
-        0b0000011111100000, 0b0001100000011000, 0b0010000000000100, 0b0100000000000010,
-        0b1000110000110001, 0b1000110000110001, 0b1000000000000001, 0b1000000000000001,
-        0b1000100000010001, 0b1000010000100001, 0b1000001111000001, 0b1000000000000001,
-        0b0100000000000010, 0b0010000000000100, 0b0001100000011000, 0b0000011111100000,
-    },
-    {
-        0b0000011111100000, 0b0001100000011000, 0b0010000000000100, 0b0100000000000010,
-        0b1000110000000001, 0b1000110001111001, 0b1000000000000001, 0b1000000000000001,
-        0b1000100000010001, 0b1000010000100001, 0b1000001111000001, 0b1000000000000001,
-        0b0100000000000010, 0b0010000000000100, 0b0001100000011000, 0b0000011111100000,
-    },
-    {
-        0b0000011111100000, 0b0001100000011000, 0b0010000000000100, 0b0100000000000010,
-        0b1000000000000001, 0b1001111001111001, 0b1000000000000001, 0b1000000000000001,
-        0b1000001111000001, 0b1000010000100001, 0b1000010000100001, 0b1000001111000001,
-        0b0100000000000010, 0b0010000000000100, 0b0001100000011000, 0b0000011111100000,
-    },
+typedef struct {
+    int center_y;
+    int radius;
+} face_layout_t;
+
+// 脸的大小要看同屏还有谁：R(U)N字占 y=48..55、6 小时钟占下 y=8..17、小球占 y=56..60。
+static const face_layout_t s_face_layout[] = {
+    [STEP_FACE] = {32, 28},      // 只有脸：56×56，几乎占满整屏
+    [STEP_SLIDESHOW] = {32, 28}, // 同上
+    [STEP_BUTTON] = {32, 28},    // 标签在左上角，跟脸不撞
+    [STEP_CLOCK] = {40, 21},     // 时钟占 8..17 行，脸只能往下放（19..61）
+    [STEP_BALL] = {36, 17},      // 还要给 56..60 行的小球留跑道
 };
 
 typedef struct {
@@ -111,13 +106,39 @@ static bool boot_pressed(boot_button_t *button, int64_t now_us)
     return false;
 }
 
-static void draw_face(int left, int top, const uint16_t rows[FACE_SIZE])
+static void draw_face(int center_x, int center_y, int radius, unsigned mood)
 {
-    for (int row = 0; row < FACE_SIZE; ++row) {
-        for (int column = 0; column < FACE_SIZE; ++column) {
-            bool on = (rows[row] & (0x8000U >> column)) != 0;
-            oled_pixel(left + column, top + row, on);
-        }
+    // 轮廓用“实心圆挖空心”：画两圈细圆会因为半径差 1 而留下虚线状的缝。
+    const int ring = radius >= 24 ? 3 : 2;
+    oled_disc(center_x, center_y, radius, true);
+    oled_disc(center_x, center_y, radius - ring, false);
+
+    // 五官全取半径的分数，所以 r 从 17 到 28 都能自动排好，不用改一行。
+    const int eye_dx = radius * 2 / 5;
+    const int eye_dy = radius * 3 / 10;
+    const int eye_radius = radius / 5 < 2 ? 2 : radius / 5;
+    const int eye_y = center_y - eye_dy;
+
+    if (mood == 1) {        // 眨眼：左眼闭上成一条线，右眼圆睁
+        oled_hline(center_x - eye_dx - eye_radius, center_x - eye_dx + eye_radius, eye_y, true);
+        oled_disc(center_x + eye_dx, eye_y, eye_radius, true);
+    } else if (mood == 2) { // 笑眯眼：两只眼都变成 ^ 形弧
+        oled_arc(center_x - eye_dx, eye_y + eye_radius, eye_radius + 2, 200, 340, true);
+        oled_arc(center_x + eye_dx, eye_y + eye_radius, eye_radius + 2, 200, 340, true);
+    } else {                // 睁眼
+        oled_disc(center_x - eye_dx, eye_y, eye_radius, true);
+        oled_disc(center_x + eye_dx, eye_y, eye_radius, true);
+    }
+
+    // 嘴：半径大一点、角度窄一点，才能得到宽而浅的弧度。
+    const int mouth_radius = radius * 3 / 5;
+    const int mouth_y = center_y + radius / 6;
+    if (mood == 2) {        // 大笑：角度拉满，两圈像素当粗线
+        oled_arc(center_x, mouth_y, mouth_radius, 15, 165, true);
+        oled_arc(center_x, mouth_y, mouth_radius - 1, 15, 165, true);
+    } else {
+        oled_arc(center_x, mouth_y, mouth_radius, 30, 150, true);
+        oled_arc(center_x, mouth_y, mouth_radius - 1, 30, 150, true);
     }
 }
 
@@ -157,18 +178,20 @@ static esp_err_t render_frame(int step, const demo_state_t *demo)
 {
     oled_clear();
     if (step == STEP_HELLO) {
-        oled_text(13, 3, "HELLO");
+        oled_text5x7_center((OLED_HEIGHT - HELLO_PIXEL_HEIGHT) / 2, HELLO_SCALE, "HELLO");
         return oled_refresh();
     }
 
-    draw_face(56, step >= STEP_CLOCK ? 28 : 24, s_faces[demo->face]);
+    const face_layout_t layout = s_face_layout[step];
+    draw_face(OLED_WIDTH / 2, layout.center_y, layout.radius, demo->face);
     if (step >= STEP_BUTTON) {
-        oled_text(demo->paused ? 13 : 12, 6, demo->paused ? "PAUSED" : "RUNNING");
+        // 脸变大后底部全被占满，标签改放左上角（时钟从 8 行起，不撞）。
+        oled_text(1, 0, demo->paused ? "PAUSED" : "RUNNING");
     }
     if (step >= STEP_CLOCK) {
         char text[9];
         clock_text(text, demo->clock_seconds);
-        oled_text_scaled(32, 8, 2, text);
+        oled_text_scaled_center(8, 2, text);
     }
     if (step == STEP_BALL) {
         draw_ball(demo->ball_x);
@@ -221,7 +244,7 @@ static esp_err_t run_lesson(int step)
         }
 
         if (!demo.paused && now_us >= next_face_us) {
-            demo.face = (demo.face + 1) % (sizeof(s_faces) / sizeof(s_faces[0]));
+            demo.face = (demo.face + 1) % MOOD_COUNT;
             next_face_us = now_us + SECOND_US;
             report = true;
         }

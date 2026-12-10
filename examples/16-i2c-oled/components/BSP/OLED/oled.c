@@ -5,6 +5,7 @@
  */
 #include "oled.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "driver/gpio.h"
@@ -25,7 +26,7 @@ static uint8_t s_frame[OLED_WIDTH * PAGE_COUNT];
 static uint8_t s_sent[sizeof(s_frame)];
 static unsigned s_sent_pages;
 
-// 自制 3x5 字模，每行 3 位，从最高行到最低行。放大为 6x10 不适合 8 像素页，故用原尺寸。
+// 自制 3x5 字模，每行 3 位，从最高行到最低行。要更大的字请用下面的 5x7 字模。
 static const uint16_t digits[] = {0x7b6f,0x2492,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf};
 static const uint16_t letters[] = {
  0x2bed,0x6bae,0x7927,0x6b6e,0x79a7,0x79a4,0x796f,0x5bed,0x7497,
@@ -41,6 +42,77 @@ static uint16_t glyph(char c)
     if(c==':') return 0x410;
     if(c=='/') return 0x12a4;
     return 0; // 本课仅提供数字、大写英文字母和少量符号。
+}
+
+/* 5x7 字模：每个字符 7 行 x 5 列，'#' 点亮、'.' 熄灭，行优先存成一串 35 字符。
+   索引顺序：'0'-'9'、'A'-'Z'、':'、'-'、'.'、'/'，最后一格给空格和未定义字符。 */
+enum {
+    FONT5X7_ROWS = 7,
+    FONT5X7_COLUMNS = 5,
+    FONT5X7_ADVANCE = 6,   // 5 列字身 + 1 列字距
+    FONT5X7_BLANK = 40,
+};
+
+static const char s_font5x7[FONT5X7_BLANK + 1][FONT5X7_ROWS * FONT5X7_COLUMNS + 1] = {
+    { ".###." "#...#" "#..##" "#.#.#" "##..#" "#...#" ".###." }, // 0
+    { "..#.." ".##.." "..#.." "..#.." "..#.." "..#.." ".###." }, // 1
+    { ".###." "#...#" "....#" "...#." "..#.." ".#..." "#####" }, // 2
+    { "#####" "...#." "..#.." "...#." "....#" "#...#" ".###." }, // 3
+    { "...#." "..##." ".#.#." "#..#." "#####" "...#." "...#." }, // 4
+    { "#####" "#...." "####." "....#" "....#" "#...#" ".###." }, // 5
+    { "..##." ".#..." "#...." "####." "#...#" "#...#" ".###." }, // 6
+    { "#####" "....#" "...#." "..#.." ".#..." ".#..." ".#..." }, // 7
+    { ".###." "#...#" "#...#" ".###." "#...#" "#...#" ".###." }, // 8
+    { ".###." "#...#" "#...#" ".####" "....#" "...#." ".##.." }, // 9
+    { ".###." "#...#" "#...#" "#####" "#...#" "#...#" "#...#" }, // A
+    { "####." "#...#" "#...#" "####." "#...#" "#...#" "####." }, // B
+    { ".###." "#...#" "#...." "#...." "#...." "#...#" ".###." }, // C
+    { "####." "#...#" "#...#" "#...#" "#...#" "#...#" "####." }, // D
+    { "#####" "#...." "#...." "####." "#...." "#...." "#####" }, // E
+    { "#####" "#...." "#...." "####." "#...." "#...." "#...." }, // F
+    { ".###." "#...#" "#...." "#.###" "#...#" "#...#" ".###." }, // G
+    { "#...#" "#...#" "#...#" "#####" "#...#" "#...#" "#...#" }, // H
+    { ".###." "..#.." "..#.." "..#.." "..#.." "..#.." ".###." }, // I
+    { "..###" "...#." "...#." "...#." "...#." "#..#." ".##.." }, // J
+    { "#...#" "#..#." "#.#.." "##..." "#.#.." "#..#." "#...#" }, // K
+    { "#...." "#...." "#...." "#...." "#...." "#...." "#####" }, // L
+    { "#...#" "##.##" "#.#.#" "#.#.#" "#...#" "#...#" "#...#" }, // M
+    { "#...#" "#...#" "##..#" "#.#.#" "#..##" "#...#" "#...#" }, // N
+    { ".###." "#...#" "#...#" "#...#" "#...#" "#...#" ".###." }, // O
+    { "####." "#...#" "#...#" "####." "#...." "#...." "#...." }, // P
+    { ".###." "#...#" "#...#" "#...#" "#.#.#" "#..#." ".##.#" }, // Q
+    { "####." "#...#" "#...#" "####." "#.#.." "#..#." "#...#" }, // R
+    { ".###." "#...#" "#...." ".###." "....#" "#...#" ".###." }, // S
+    { "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "..#.." }, // T
+    { "#...#" "#...#" "#...#" "#...#" "#...#" "#...#" ".###." }, // U
+    { "#...#" "#...#" "#...#" "#...#" "#...#" ".#.#." "..#.." }, // V
+    { "#...#" "#...#" "#...#" "#.#.#" "#.#.#" "##.##" "#...#" }, // W
+    { "#...#" "#...#" ".#.#." "..#.." ".#.#." "#...#" "#...#" }, // X
+    { "#...#" "#...#" ".#.#." "..#.." "..#.." "..#.." "..#.." }, // Y
+    { "#####" "....#" "...#." "..#.." ".#..." "#...." "#####" }, // Z
+    { "....." "..#.." "..#.." "....." "..#.." "..#.." "....." }, // :
+    { "....." "....." "....." "#####" "....." "....." "....." }, // -
+    { "....." "....." "....." "....." "....." ".##.." ".##.." }, // .
+    { "....#" "....#" "...#." "..#.." ".#..." "#...." "#...." }, // /
+    { "....." "....." "....." "....." "....." "....." "....." }, // 空白占位
+};
+
+static int font5x7_slot(char c)
+{
+    if(c>='0' && c<='9') return c-'0';
+    if(c>='A' && c<='Z') return 10 + c-'A';
+    if(c==':') return 36;
+    if(c=='-') return 37;
+    if(c=='.') return 38;
+    if(c=='/') return 39;
+    return FONT5X7_BLANK; // 空格和其他本课未收录的字符一律画空白
+}
+
+static int text_length(const char *text)
+{
+    int length = 0;
+    while(text[length]!='\0') length++;
+    return length;
 }
 
 esp_err_t oled_open(i2c_master_bus_handle_t bus)
@@ -125,6 +197,138 @@ void oled_text_scaled(int origin_x, int origin_y, int scale, const char *text)
                 oled_pixel(origin_x + column, origin_y + row, on);
             }
         }
+    }
+}
+
+// 文字实际占的宽度：最后一个字符后面不留字距，居中才不会偏。
+int oled_text_scaled_width(int scale, const char *text)
+{
+    int length = text_length(text);
+    if(length<=0 || scale<1) return 0;
+    return (length * 4 - 1) * scale;
+}
+
+void oled_text_scaled_center(int origin_y, int scale, const char *text)
+{
+    int origin_x = (OLED_WIDTH - oled_text_scaled_width(scale, text)) / 2;
+    oled_text_scaled(origin_x < 0 ? 0 : origin_x, origin_y, scale, text);
+}
+
+// 3x5 小字按字符格（4 像素）居中：column 是字符格下标。
+void oled_text_center(int page, const char *text)
+{
+    int column = (OLED_WIDTH / 4 - text_length(text)) / 2;
+    oled_text(column < 0 ? 0 : column, page, text);
+}
+
+void oled_text5x7(int origin_x, int origin_y, int scale, const char *text)
+{
+    if (origin_x < 0 || origin_y < 0 || origin_y >= OLED_HEIGHT || scale < 1) {
+        return;
+    }
+    if (scale > OLED_HEIGHT / FONT5X7_ROWS) {
+        scale = OLED_HEIGHT / FONT5X7_ROWS; // 7 行最多放大 9 倍，再大就超出屏幕
+    }
+    for (; *text && origin_x < OLED_WIDTH; ++text, origin_x += FONT5X7_ADVANCE * scale) {
+        const char *rows = s_font5x7[font5x7_slot(*text)];
+        for (int row = 0; row < FONT5X7_ROWS * scale; ++row) {
+            const char *glyph_row = rows + (row / scale) * FONT5X7_COLUMNS;
+            for (int column = 0; column < FONT5X7_ADVANCE * scale; ++column) {
+                int glyph_column = column / scale;
+                bool on = glyph_column < FONT5X7_COLUMNS && glyph_row[glyph_column] == '#';
+                oled_pixel(origin_x + column, origin_y + row, on);
+            }
+        }
+    }
+}
+
+int oled_text5x7_width(int scale, const char *text)
+{
+    int length = text_length(text);
+    if(length<=0 || scale<1) return 0;
+    return (length * FONT5X7_ADVANCE - 1) * scale;
+}
+
+void oled_text5x7_center(int origin_y, int scale, const char *text)
+{
+    int origin_x = (OLED_WIDTH - oled_text5x7_width(scale, text)) / 2;
+    oled_text5x7(origin_x < 0 ? 0 : origin_x, origin_y, scale, text);
+}
+
+void oled_hline(int x_start, int x_end, int y, bool on)
+{
+    if (x_start > x_end) {
+        int swap = x_start;
+        x_start = x_end;
+        x_end = swap;
+    }
+    for (int x = x_start; x <= x_end; ++x) {
+        oled_pixel(x, y, on);
+    }
+}
+
+// 中点画圆只算一个八分圆弧，其余七个弧靠八向对称补齐，全程只用整数。
+static void draw_circle_octants(int center_x, int center_y, int x, int y, bool on)
+{
+    oled_pixel(center_x + x, center_y + y, on);
+    oled_pixel(center_x - x, center_y + y, on);
+    oled_pixel(center_x + x, center_y - y, on);
+    oled_pixel(center_x - x, center_y - y, on);
+    oled_pixel(center_x + y, center_y + x, on);
+    oled_pixel(center_x - y, center_y + x, on);
+    oled_pixel(center_x + y, center_y - x, on);
+    oled_pixel(center_x - y, center_y - x, on);
+}
+
+void oled_circle(int center_x, int center_y, int radius, bool on)
+{
+    if (radius < 1) {
+        oled_pixel(center_x, center_y, on);
+        return;
+    }
+    for (int x = radius, y = 0, error = 1 - radius; x >= y; ++y) {
+        draw_circle_octants(center_x, center_y, x, y, on);
+        if (error < 0) {
+            error += 2 * y + 1;
+        } else {
+            --x;
+            error += 2 * (y - x) + 1;
+        }
+    }
+}
+
+void oled_disc(int center_x, int center_y, int radius, bool on)
+{
+    if (radius < 0) {
+        return;
+    }
+    // dy 从圆心向外走，能用上一行的最右列继续向右收敛，不必每行重算平方根。
+    int span = radius;
+    for (int dy = 0; dy <= radius; ++dy) {
+        while (span > 0 && span * span + dy * dy > radius * radius) {
+            --span;
+        }
+        oled_hline(center_x - span, center_x + span, center_y - dy, on);
+        oled_hline(center_x - span, center_x + span, center_y + dy, on);
+    }
+}
+
+void oled_arc(int center_x, int center_y, int radius, int from_degree, int to_degree, bool on)
+{
+    if (radius < 0) {
+        return;
+    }
+    if (from_degree > to_degree) {
+        int swap = from_degree;
+        from_degree = to_degree;
+        to_degree = swap;
+    }
+    // 屏幕 y 轴向下，所以 sin 为正的方向就是“下方”；90° 是正下方，180° 是正左方。
+    for (int degree = from_degree; degree <= to_degree; ++degree) {
+        float radians = (float)degree * 0.017453292f;
+        int x = center_x + (int)lroundf((float)radius * cosf(radians));
+        int y = center_y + (int)lroundf((float)radius * sinf(radians));
+        oled_pixel(x, y, on);
     }
 }
 
