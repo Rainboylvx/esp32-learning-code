@@ -7,8 +7,8 @@
 
 #include "bus.h"
 
-void exio_init(i2c_master_bus_handle_t bus);
+esp_err_t exio_init(i2c_master_bus_handle_t bus);
 
 /* 仅修改 mask 中的位；应用必须串行调用，读改写不是原子操作。 */
-void exio_output(uint16_t mask, uint16_t value);
-void exio_read(uint16_t *value);
+esp_err_t exio_output(uint16_t mask, uint16_t value);
+esp_err_t exio_read(uint16_t *value);

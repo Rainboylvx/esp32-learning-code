@@ -1,20 +1,35 @@
+menu "OLED tutorial"
+config LESSON_OLED_STEP
+    int "Tutorial step (1-6)"
+    range 1 6
+    default 1
+    help
+        1: HELLO, 2: static face, 3: face slideshow, 4: BOOT pause,
+        5: desktop clock, 6: clock with a bouncing ball.
+endmenu
+
 menu "Lesson hardware"
 config LESSON_OLED_SIMPLE
     bool "Use four-pin SSD1306 OLED (no external reset)"
-    default n
+    default y
     help
-        Default: textbook 16-pin OLED, SDA5 SCL4, DC38, XL9555 reset.
-        Enable for a four-pin 128x64 SSD1306 module wired to SDA5 SCL4.
+        The default is a four-pin 128x64 SSD1306. Connect SCL to P1 pin 1
+        (IO4), SDA to P1 pin 2 (IO5), and power to VOUT1 3.3V and GND.
+        Disable for the textbook 16-pin OLED with DC38 and XL9555 reset.
 endmenu
 
 menu "DNESP32S3 V1.2 pin map"
 # 板载固定连线，仅用于将引脚约定记录到 sdkconfig；改板卡应同时核对 BSP。
 config LESSON_OLED_SDA
-    int
+    int "OLED I2C SDA GPIO (P1 pin 2 = IO5)"
     default 5
+    help
+        IO5 is also P2 D1. P2's labeled SDA uses IO39 on the four-pin option.
 config LESSON_OLED_SCL
-    int
+    int "OLED I2C SCL GPIO (P1 pin 1 = IO4)"
     default 4
+    help
+        IO4 is also P2 D0. P2's labeled SCL uses IO38 on the four-pin option.
 config LESSON_OLED_DC
     int
     default 38

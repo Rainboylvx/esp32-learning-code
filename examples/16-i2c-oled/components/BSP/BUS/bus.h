@@ -9,7 +9,8 @@
 #include <stdint.h>
 
 #include "driver/i2c_master.h"
+#include "esp_err.h"
 
-void bus_init(int port, int sda, int scl, i2c_master_bus_handle_t *out);
-void bus_device(i2c_master_bus_handle_t bus, uint8_t address, i2c_master_dev_handle_t *out);
-void reg_read(i2c_master_dev_handle_t dev, uint8_t reg, void *data, size_t n);
+esp_err_t bus_init(int port, int sda, int scl, i2c_master_bus_handle_t *out);
+esp_err_t bus_device(i2c_master_bus_handle_t bus, uint8_t address, i2c_master_dev_handle_t *out);
+esp_err_t reg_read(i2c_master_dev_handle_t dev, uint8_t reg, void *data, size_t n);
